@@ -1,0 +1,8 @@
+server:
+  port: ":8080"
+
+routes:
+  - prefix: "/api/"
+    target: "http://localhost:3000"
+  - prefix: "/auth/"
+    target: "http://localhost:4000"

@@ -26,6 +26,6 @@ func loggingMiddleware(next http.Handler) http.Handler {
 
 		next.ServeHTTP(rec, r)
 
-		log.Printf("%s %s -> %d (%s)", r.Method, r.URL.RequestURI(), rec.status, time.Since(start))
+		log.Printf("%s %s : %d (%s)", r.Method, r.URL.RequestURI(), rec.status, time.Since(start))
 	})
 }
