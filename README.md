@@ -10,6 +10,9 @@ Features:
 
 ![Traffic Flow Diagram](./media/reverse-proxy-diagram.png)
 
+## How it works
+
+Config data is loaded from proxy-config.yml and a router is created using specified prefixes and target URLs. Proxy and admin servers run on separate goroutines. Main thread blocks and listens on a channel for errors. 
 
 ## Running the application
 
@@ -33,5 +36,5 @@ make run
 
 ## Pending tasks
 
-- Add strip-prefix function
 - Add analytics module and serve dashboard
+- Add strip-prefix function

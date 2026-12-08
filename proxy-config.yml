@@ -1,5 +1,8 @@
-server:
+proxy-server:
   port: ":8080"
+
+admin-server:
+  port: ":8081"
 
 routes:
   - prefix: "/api/"

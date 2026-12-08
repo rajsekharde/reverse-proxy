@@ -17,7 +17,8 @@ type RouteConfig struct {
 }
 
 type Config struct {
-	Server ServerConfig `yaml:"server"`
+	ProxyServer ServerConfig `yaml:"proxy-server"`
+	AdminServer ServerConfig `yaml:"admin-server"`
 	Routes []RouteConfig `yaml:"routes"`
 }
 
