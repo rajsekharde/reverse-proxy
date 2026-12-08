@@ -1,16 +1,22 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"sync"
+	"syscall"
+	"time"
 )
 
 func main() {
 	prefixH := NewPrefixHandler()
-	ac := NewAnalyticsCollector(10)
-	
+	ac := NewAnalyticsCollector(1024)
+
+
 	// load config file
 	cfg, err := LoadConfig("proxy-config.yml")
 	if err != nil {
@@ -19,6 +25,7 @@ func main() {
 		os.Exit(1)
 	}
 	log.Println(prefixH.Info("Config file loaded"))
+
 
 	// create proxy router and server
 	router, err := NewRouter(cfg)
@@ -30,10 +37,10 @@ func main() {
 	log.Println(prefixH.Info("Router created"))
 
 	proxyMux := http.NewServeMux()
-	
+
 	// register proxy endpoints
 	proxyMux.Handle("/", router)
-	
+
 	proxyServer := &http.Server{
 		Addr:    cfg.ProxyServer.Port,
 		Handler: LAMiddleware(proxyMux, prefixH, true, ac),
@@ -45,14 +52,28 @@ func main() {
 
 	// register admin endpoints
 	adminMux.HandleFunc("GET /health", getHealth)
-	
+
 	adminServer := &http.Server{
 		Addr:    cfg.AdminServer.Port,
 		Handler: LAMiddleware(adminMux, prefixH, false, ac),
 	}
 
-	
-	// run proxy and admin servers in separate goroutines 
+
+	// run analytics collector in a goroutine
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		log.Println(prefixH.Info("Analytics collector started"))
+		ac.Run(ctx)
+		log.Println(prefixH.Info("Analytics collector stopped"))
+	}()
+
+
+	// run proxy and admin servers in separate goroutines
 
 	// buffered channel for catching errors
 	errChan := make(chan error, 2)
@@ -65,7 +86,7 @@ func main() {
 			errChan <- fmt.Errorf("Proxy server: %w", err)
 		}
 	}()
-	
+
 	// admin server
 	go func() {
 		log.Println(prefixH.Info("Admin server listening on:"), adminServer.Addr)
@@ -75,7 +96,36 @@ func main() {
 		}
 	}()
 
+
 	// catch errors pushed to channel and print them
-	err = <- errChan
-	log.Println(prefixH.Error(err.Error()))
+	select {
+	case <-ctx.Done():
+		fmt.Println()
+		log.Println(prefixH.Info("Shutdown signal received, stopping servers..."))
+
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		if err := proxyServer.Shutdown(shutdownCtx); err != nil {
+			log.Println(prefixH.Error(fmt.Sprintf("Proxy server shutdown: %v", err)))
+		}
+		log.Println(prefixH.Info("Proxy server stopped"))
+		if err := adminServer.Shutdown(shutdownCtx); err != nil {
+			log.Println(prefixH.Error(fmt.Sprintf("Admin server shutdown: %v", err)))
+		}
+		log.Println(prefixH.Info("Admin server stopped"))
+
+	case err := <-errChan:
+		log.Println(prefixH.Error(err.Error()))
+
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		_ = proxyServer.Shutdown(shutdownCtx)
+		_ = adminServer.Shutdown(shutdownCtx)
+		stop()
+	}
+
+	wg.Wait()
+	log.Println(prefixH.Info("Shutdown complete"))
 }
