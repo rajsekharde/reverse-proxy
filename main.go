@@ -8,22 +8,25 @@ import (
 )
 
 func main() {
+	prefixH := NewPrefixHandler()
+	
 	// load config file
 	cfg, err := LoadConfig("proxy-config.yml")
 	if err != nil {
-		log.Printf("Failed to load config file: %v\n", err)
+		msg := fmt.Sprintf("Failed to load config file: %v", err)
+		log.Println(prefixH.Error(msg))
 		os.Exit(1)
 	}
-	log.Println("Config file loaded")
-
+	log.Println(prefixH.Info("Config file loaded"))
 
 	// create proxy router and server
 	router, err := NewRouter(cfg)
 	if err != nil {
-		log.Printf("Failed to create router: %v\n", err)
+		msg := fmt.Sprintf("Failed to create router: %v", err)
+		log.Println(prefixH.Error(msg))
 		os.Exit(1)
 	}
-	log.Println("Router created")
+	log.Println(prefixH.Info("Router created"))
 
 	proxyMux := http.NewServeMux()
 	
@@ -32,7 +35,7 @@ func main() {
 	
 	proxyServer := &http.Server{
 		Addr:    cfg.ProxyServer.Port,
-		Handler: loggingMiddleware(proxyMux),
+		Handler: loggingMiddleware(proxyMux, prefixH, true),
 	}
 
 
@@ -44,18 +47,19 @@ func main() {
 	
 	adminServer := &http.Server{
 		Addr:    cfg.AdminServer.Port,
-		Handler: loggingMiddleware(adminMux),
+		Handler: loggingMiddleware(adminMux, prefixH, false),
 	}
+
+	
+	// run proxy and admin servers in separate goroutines 
 
 	// buffered channel for catching errors
 	errChan := make(chan error, 2)
-	
-	// run proxy and admin servers in separate goroutines 
-	
+
 	// proxy server
 	go func() {
-		log.Println("Proxy server listening on: ", proxyServer.Addr)
-		err = proxyServer.ListenAndServe()
+		log.Println(prefixH.Info("Proxy server listening on:"), proxyServer.Addr)
+		err := proxyServer.ListenAndServe()
 		if err != nil {
 			errChan <- fmt.Errorf("Proxy server: %w", err)
 		}
@@ -63,8 +67,8 @@ func main() {
 	
 	// admin server
 	go func() {
-		log.Println("Admin server listening on: ", adminServer.Addr)
-		err = adminServer.ListenAndServe()
+		log.Println(prefixH.Info("Admin server listening on:"), adminServer.Addr)
+		err := adminServer.ListenAndServe()
 		if err != nil {
 			errChan <- fmt.Errorf("Admin server: %w", err)
 		}
@@ -72,5 +76,5 @@ func main() {
 
 	// catch errors pushed to channel and print them
 	err = <- errChan
-	log.Printf("Server error: %v\n", err)
+	log.Println(prefixH.Error(err.Error()))
 }
