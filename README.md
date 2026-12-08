@@ -10,8 +10,28 @@ Features:
 
 ![Traffic Flow Diagram](./media/reverse-proxy-diagram.png)
 
+
+## Running the application
+
+Build the binary:
+```bash
+make build
+
+# stores the output binary: bin/reverse-proxy
+```
+
+Run the binary:
+```bash
+bin/reverse-proxy
+```
+
+Run the project:
+```bash
+make run
+```
+
+
 ## Pending tasks
 
-- Sort routes by length to match longest prefixes first
 - Add strip-prefix function
 - Add analytics module and serve dashboard

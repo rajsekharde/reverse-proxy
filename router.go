@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 )
@@ -34,6 +35,11 @@ func NewRouter(cfg *Config) (*ProxyRouter, error) {
 
 		routes = append(routes, newRoute)
 	}
+
+	// sort routes by length to match longest prefix first
+	sort.SliceStable(routes, func(i, j int) bool {
+		return len(routes[i].Prefix) > len(routes[j].Prefix)
+	})
 
 	return &ProxyRouter{
 		Routes: routes,
