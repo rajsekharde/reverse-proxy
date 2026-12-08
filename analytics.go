@@ -26,12 +26,14 @@ type AnalyticsCollector struct {
 	totalRequests int
 	totalDuration time.Duration
 	events chan AnalyticsEvent
+	snapReq chan chan AnalyticsSnapshot
 	stats map[string]*RouteStats
 }
 
 func NewAnalyticsCollector(bufferSize int) *AnalyticsCollector {
 	return &AnalyticsCollector{
 		events: make(chan AnalyticsEvent, bufferSize),
+		snapReq: make(chan chan AnalyticsSnapshot),
 		stats: make(map[string]*RouteStats),
 	}
 }
@@ -43,17 +45,15 @@ func (c *AnalyticsCollector) Record(ev AnalyticsEvent) {
 func (c *AnalyticsCollector) Run(ctx context.Context) {
 	for {
 		select {
-		case <- ctx.Done():
-			// drain remaining buffered events before exiting
-			for {
-				select {
-				case ev := <- c.events:
-					c.apply(ev)
-				default:
-					return
-				}
+		case <-ctx.Done():
+			close(c.events)
+			for ev := range c.events {
+				c.apply(ev)
 			}
-		case ev := <- c.events:
+			return
+		case respCh := <-c.snapReq:
+			respCh <- c.buildSnapshot()
+		case ev := <-c.events:
 			c.apply(ev)
 		}
 	}
@@ -81,6 +81,33 @@ func (c *AnalyticsCollector) apply(ev AnalyticsEvent) {
 	c.totalDuration += ev.Duration
 }
 
+func (c *AnalyticsCollector) buildSnapshot() AnalyticsSnapshot {
+	routes := make(map[string]RouteStats, len(c.stats))
+	for k, v := range c.stats {
+		if v != nil {
+			routes[k] = *v
+		}
+	}
+	return AnalyticsSnapshot{
+		TotalRequests: c.totalRequests,
+		TotalDuration: c.totalDuration,
+		Routes:        routes,
+	}
+}
+
+type AnalyticsSnapshot struct {
+	TotalRequests int
+	TotalDuration time.Duration
+	Routes map[string]RouteStats
+}
+
+func (c *AnalyticsCollector) Snapshot() AnalyticsSnapshot {
+	respCh := make(chan AnalyticsSnapshot, 1)
+	c.snapReq <- respCh
+	return <- respCh
+}
+
+
 type routeData struct {
 	Prefix string `json:"prefix"`
 	// Target string `json:"target_url"`
@@ -100,14 +127,16 @@ type analyticsResponse struct {
 // Returns current state of analytics collector
 func (c *AnalyticsCollector) getAnalytics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
 
 	route_stats := []routeData{}
 
-	curr := *c
+	snap := c.Snapshot()
 
-	for k, v := range curr.stats {
-		a := float64(v.TotalDuration.Milliseconds()) / float64(v.Requests)
+	for k, v := range snap.Routes {
+		a := float64(0)
+		if v.Requests > 0 {
+			a = float64(v.TotalDuration.Milliseconds()) / float64(v.Requests)
+		}
 		ar := float32(math.Round(a*100) / 100)
 		r := routeData{
 			Prefix: k,
@@ -122,14 +151,17 @@ func (c *AnalyticsCollector) getAnalytics(w http.ResponseWriter, r *http.Request
 
 		route_stats = append(route_stats, r)
 	}
-	a := float64(c.totalDuration.Milliseconds()) / float64(c.totalRequests)
+	a := float64(0)
+	if snap.TotalRequests > 0 {
+		a = float64(snap.TotalDuration.Milliseconds()) / float64(snap.TotalRequests)
+	}
 	ar := float32(math.Round(a*100) / 100)	
 
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	enc.Encode(analyticsResponse{
-		Requests: curr.totalRequests,
-		TotalDuration: curr.totalDuration.Milliseconds(),
+		Requests: snap.TotalRequests,
+		TotalDuration: snap.TotalDuration.Milliseconds(),
 		AvgDuration: ar,
 		RouteStats: route_stats,
 	})
