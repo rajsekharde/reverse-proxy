@@ -8,17 +8,27 @@ import (
 
 func main() {
 	// load config file
-	_, err := LoadConfig("proxy-config.yml")
+	cfg, err := LoadConfig("proxy-config.yml")
 	if err != nil {
 		log.Printf("Failed to load config file: %v\n", err)
 		os.Exit(1)
 	}
-	log.Println("Loaded config file")
+	log.Println("Config file loaded")
+
+	router, err := NewRouter(cfg)
+	if err != nil {
+		log.Printf("Failed to create router: %v\n", err)
+		os.Exit(1)
+	}
+	log.Println("Router created")
 
 	mux := http.NewServeMux()
 
-	// register handlers
+	// register proxy's own endpoints. takes priority over downstream routes
 	mux.HandleFunc("GET /health", getHealth)
+
+	// forward remaining endpoints to router
+	mux.Handle("/", router)
 
 	server := &http.Server{
 		Addr: ":8080",

@@ -1,0 +1,110 @@
+package main
+
+import (
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+type Route struct {
+	Prefix string
+	Target *url.URL
+}
+
+type ProxyRouter struct {
+	Routes []Route
+	Client *http.Client
+}
+
+// Parses raw URLs from cfg into url.URL, creates new ProxyRouter 
+func NewRouter(cfg *Config) (*ProxyRouter, error) {
+	var routes []Route
+	for _, rt := range cfg.Routes {
+		parsedURL, err := url.Parse(rt.Target)
+		if err != nil {
+			return nil, err
+		}
+
+		newRoute := Route{
+			Prefix: rt.Prefix,
+			Target: parsedURL,
+		}
+
+		routes = append(routes, newRoute)
+	}
+
+	return &ProxyRouter{
+		Routes: routes,
+		Client: &http.Client{
+			Timeout: 30 * time.Second,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				return http.ErrUseLastResponse // Let client handle redirects
+			},
+		},
+	}, nil
+}
+
+// Returns true if path matches any available route prefix
+func (p *ProxyRouter) match(path string) (Route, bool) {
+	for _, rt := range p.Routes {
+		if strings.HasPrefix(path, rt.Prefix) {
+			return rt, true
+		}
+	}
+	return Route{}, false
+}
+
+// Matches prefix with available routes, creates new HTTP client
+// and forwards request to upstream route
+func (p *ProxyRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// find matching route
+	route, ok := p.match(r.URL.Path)
+	if !ok {
+		http.Error(w, "No matching route", http.StatusNotFound)
+		return
+	}
+
+	// prepare outgoing URL
+	outURL := *route.Target
+	outURL.Path = r.URL.Path
+	outURL.RawQuery = r.URL.RawQuery
+
+	// create new http request
+	outReq, err := http.NewRequestWithContext(
+		r.Context(),
+		r.Method,
+		outURL.String(),
+		r.Body,
+	)
+	if err != nil {
+		http.Error(w, "Failed to build upstream request", http.StatusInternalServerError)
+		return
+	}
+	outReq.Header = r.Header.Clone()
+	outReq.Host = route.Target.Host
+
+	// Set X-Forwarded-For / X-Forwarded-Host appropriately here
+
+	// execute the request
+	resp, err := p.Client.Do(outReq)
+	if err != nil {
+		http.Error(w, "Upstream unavailable", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+
+	// copy response
+	copyHeader(w.Header(), resp.Header)
+	w.WriteHeader(resp.StatusCode)
+	_, _ = io.Copy(w, resp.Body)
+}
+
+func copyHeader(dst, src http.Header) {
+	for k, vv := range src {
+		for _, v := range vv {
+			dst.Add(k, v)
+		}
+	}
+}

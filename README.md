@@ -9,3 +9,9 @@ Features:
 - Round-Robin / Least Connections based routing with weights
 
 ![Traffic Flow Diagram](./media/reverse-proxy-diagram.png)
+
+## Pending tasks
+
+- Sort routes by length to match longest prefixes first
+- Add strip-prefix function
+- Add analytics module and serve dashboard

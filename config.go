@@ -12,7 +12,7 @@ type ServerConfig struct {
 }
 
 type RouteConfig struct {
-	Preftx string `yaml:"prefix"`
+	Prefix string `yaml:"prefix"`
 	Target string `yaml:"target"`
 }
 
