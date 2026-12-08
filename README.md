@@ -38,3 +38,4 @@ make run
 
 - Add analytics module and serve dashboard
 - Add strip-prefix function
+- Test app under load from generated http requests

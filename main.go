@@ -9,6 +9,7 @@ import (
 
 func main() {
 	prefixH := NewPrefixHandler()
+	ac := NewAnalyticsCollector(10)
 	
 	// load config file
 	cfg, err := LoadConfig("proxy-config.yml")
@@ -35,7 +36,7 @@ func main() {
 	
 	proxyServer := &http.Server{
 		Addr:    cfg.ProxyServer.Port,
-		Handler: loggingMiddleware(proxyMux, prefixH, true),
+		Handler: LAMiddleware(proxyMux, prefixH, true, ac),
 	}
 
 
@@ -47,7 +48,7 @@ func main() {
 	
 	adminServer := &http.Server{
 		Addr:    cfg.AdminServer.Port,
-		Handler: loggingMiddleware(adminMux, prefixH, false),
+		Handler: LAMiddleware(adminMux, prefixH, false, ac),
 	}
 
 	

@@ -17,7 +17,8 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.ResponseWriter.WriteHeader(code)
 }
 
-func loggingMiddleware(next http.Handler, h *PrefixHandler, isProxy bool) http.Handler {
+// Logging & Analytics Middleware: logs requests and records analytics
+func LAMiddleware(next http.Handler, h *PrefixHandler, isProxy bool, c *AnalyticsCollector) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{
@@ -42,5 +43,15 @@ func loggingMiddleware(next http.Handler, h *PrefixHandler, isProxy bool) http.H
 		}
 
 		log.Println(finalMsg)
+
+		// record analytics
+		ev := AnalyticsEvent{
+			Route: r.URL.String(),
+			Status: rec.status,
+			Duration: time.Since(start),
+		}
+
+		// send event to collector
+		c.Record(ev)
 	})
 }
