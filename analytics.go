@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"math"
+	"net/http"
 	"time"
 )
 
@@ -20,6 +23,8 @@ type RouteStats struct {
 }
 
 type AnalyticsCollector struct {
+	totalRequests int
+	totalDuration time.Duration
 	events chan AnalyticsEvent
 	stats map[string]*RouteStats
 }
@@ -72,4 +77,60 @@ func (c *AnalyticsCollector) apply(ev AnalyticsEvent) {
 		s.Status2xx++
 	}
 
+	c.totalRequests++
+	c.totalDuration += ev.Duration
+}
+
+type routeData struct {
+	Prefix string `json:"prefix"`
+	// Target string `json:"target_url"`
+	Requests int `json:"requests"`
+	TotalDuration int64 `json:"total_duration_ms"`
+	AvgDuration float32 `json:"average_duration_ms"`
+	Status2xx int `json:"status_2xx"`
+	Status4xx int `json:"status_4xx"`
+	Status5xx int `json:"status_5xx"`
+}
+type analyticsResponse struct {
+	Requests int `json:"requests"`
+	TotalDuration int64 `json:"total_duration_ms"`
+	AvgDuration float32 `json:"average_duration_ms"`
+	RouteStats []routeData `json:"route_stats"`
+}
+// Returns current state of analytics collector
+func (c *AnalyticsCollector) getAnalytics(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	route_stats := []routeData{}
+
+	curr := *c
+
+	for k, v := range curr.stats {
+		a := float64(v.TotalDuration.Milliseconds()) / float64(v.Requests)
+		ar := float32(math.Round(a*100) / 100)
+		r := routeData{
+			Prefix: k,
+			// Target: ,
+			Requests: v.Requests,
+			TotalDuration: v.TotalDuration.Milliseconds(),
+			AvgDuration: ar,
+			Status2xx: v.Status2xx,
+			Status4xx: v.Status4xx,
+			Status5xx: v.Status5xx,
+		}
+
+		route_stats = append(route_stats, r)
+	}
+	a := float64(c.totalDuration.Milliseconds()) / float64(c.totalRequests)
+	ar := float32(math.Round(a*100) / 100)	
+
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	enc.Encode(analyticsResponse{
+		Requests: curr.totalRequests,
+		TotalDuration: curr.totalDuration.Milliseconds(),
+		AvgDuration: ar,
+		RouteStats: route_stats,
+	})
 }

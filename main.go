@@ -52,6 +52,7 @@ func main() {
 
 	// register admin endpoints
 	adminMux.HandleFunc("GET /health", getHealth)
+	adminMux.HandleFunc("GET /analytics", ac.getAnalytics)
 
 	adminServer := &http.Server{
 		Addr:    cfg.AdminServer.Port,
@@ -101,7 +102,7 @@ func main() {
 	select {
 	case <-ctx.Done():
 		fmt.Println()
-		log.Println(prefixH.Info("Shutdown signal received, stopping servers..."))
+		log.Println(prefixH.Info("Shutdown signal received"))
 
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
