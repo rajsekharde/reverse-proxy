@@ -41,7 +41,14 @@ function renderPayload(data) {
             : dt.toLocaleTimeString();
     }
 
-    const stats = Array.isArray(data.route_stats) ? data.route_stats : [];
+    const rawStats = Array.isArray(data.route_stats) ? data.route_stats : [];
+    const stats = [...rawStats].sort((a, b) => {
+        const prefixA = String(a.prefix ?? "unknown");
+        const prefixB = String(b.prefix ?? "unknown");
+        if (prefixA < prefixB) return -1;
+        if (prefixA > prefixB) return 1;
+        return 0;
+    });
     if (stats.length === 0) {
         routeRowsEl.innerHTML = '<tr><td colspan="4" class="empty">No route stats yet</td></tr>';
         return;
