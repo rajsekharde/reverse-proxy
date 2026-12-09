@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Proxy Analytics Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <header>
+        <h1>Layer 7 Reverse Proxy — Live Analytics</h1>
+        <div class="status">
+            <span id="statusDot" class="dot"></span>
+            <span id="statusText">Connecting...</span>
+        </div>
+    </header>
+
+    <section class="grid">
+        <div class="card">
+            <div class="label">Total Requests</div>
+            <div id="requests" class="value">0</div>
+        </div>
+        <div class="card">
+            <div class="label">Total Duration (ms)</div>
+            <div id="totalDuration" class="value">0</div>
+        </div>
+        <div class="card">
+            <div class="label">Avg Duration (ms)</div>
+            <div id="avgDuration" class="value">0.00</div>
+        </div>
+        <div class="card">
+            <div class="label">Last Update</div>
+            <div id="lastUpdate" class="value">—</div>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-header">Route Stats</div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Route</th>
+                    <th>Requests</th>
+                    <th>Total (ms)</th>
+                    <th>Avg (ms)</th>
+                </tr>
+            </thead>
+            <tbody id="routeRows">
+                <tr>
+                    <td colspan="4" class="empty">Waiting for stream data...</td>
+                </tr>
+            </tbody>
+        </table>
+    </section>
+
+    <script src="script.js"></script>
+</body>
+
+</html>

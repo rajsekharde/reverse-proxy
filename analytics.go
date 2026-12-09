@@ -19,6 +19,7 @@ type AnalyticsEvent struct {
 type RouteStats struct {
 	Requests int // total requests received
 	Status2xx int // total success responses
+	Status3xx int // total redirect responses
 	Status4xx int // total client error responses
 	Status5xx int // total server error responses
 	TotalDuration time.Duration // total duration of all requests
@@ -77,7 +78,9 @@ func (c *AnalyticsCollector) apply(ev AnalyticsEvent) {
 		s.Status5xx++
 	case ev.Status >= 400:
 		s.Status4xx++
-	case ev.Status >= 200 && ev.Status < 300:
+	case ev.Status >= 300:
+		s.Status3xx++
+	case ev.Status >= 200:
 		s.Status2xx++
 	}
 
@@ -119,6 +122,7 @@ type routeData struct {
 	TotalDuration int64 `json:"total_duration_ms"`
 	AvgDuration float32 `json:"average_duration_ms"`
 	Status2xx int `json:"status_2xx"`
+	Status3xx int `json:"status_3xx"`
 	Status4xx int `json:"status_4xx"`
 	Status5xx int `json:"status_5xx"`
 }
@@ -133,9 +137,7 @@ type analyticsResponse struct {
 func (c *AnalyticsCollector) buildPayload(s *AnalyticsSnapshot) *analyticsResponse {
 	route_stats := []routeData{}
 
-	snap := c.Snapshot()
-
-	for k, v := range snap.Routes {
+	for k, v := range s.Routes {
 		a := float64(0)
 		if v.Requests > 0 {
 			a = float64(v.TotalDuration.Milliseconds()) / float64(v.Requests)
@@ -148,6 +150,7 @@ func (c *AnalyticsCollector) buildPayload(s *AnalyticsSnapshot) *analyticsRespon
 			TotalDuration: v.TotalDuration.Milliseconds(),
 			AvgDuration: ar,
 			Status2xx: v.Status2xx,
+			Status3xx: v.Status3xx,
 			Status4xx: v.Status4xx,
 			Status5xx: v.Status5xx,
 		}
@@ -155,14 +158,14 @@ func (c *AnalyticsCollector) buildPayload(s *AnalyticsSnapshot) *analyticsRespon
 		route_stats = append(route_stats, r)
 	}
 	a := float64(0)
-	if snap.TotalRequests > 0 {
-		a = float64(snap.TotalDuration.Milliseconds()) / float64(snap.TotalRequests)
+	if s.TotalRequests > 0 {
+		a = float64(s.TotalDuration.Milliseconds()) / float64(s.TotalRequests)
 	}
 	ar := float32(math.Round(a*100) / 100)
 
 	return &analyticsResponse{
-		Requests: snap.TotalRequests,
-		TotalDuration: snap.TotalDuration.Milliseconds(),
+		Requests: s.TotalRequests,
+		TotalDuration: s.TotalDuration.Milliseconds(),
 		AvgDuration: ar,
 		RouteStats: route_stats,
 	}
@@ -191,7 +194,7 @@ func (c *AnalyticsCollector) getAnalyticsSSE(w http.ResponseWriter, r *http.Requ
 
 	rc := http.NewResponseController(w)
 
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
 
 	for {

@@ -51,6 +51,8 @@ func main() {
 	adminMux := http.NewServeMux()
 
 	// register admin endpoints
+	fs := http.FileServer(http.Dir("./dashboard"))
+	adminMux.Handle("GET /", fs)
 	adminMux.HandleFunc("GET /health", getHealth)
 	adminMux.HandleFunc("GET /analytics/snapshot", ac.getAnalytics)
 	adminMux.HandleFunc("GET /analytics/stream", ac.getAnalyticsSSE)
