@@ -5,6 +5,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -65,9 +66,16 @@ func LAMiddleware(next http.Handler, h *PrefixHandler, isProxy bool, c *Analytic
 			return
 		}
 
+		prefix := "unknown"
+		for _, rt := range cfg.Routes {
+			if strings.HasPrefix(r.URL.Path, rt.Prefix) {
+				prefix = rt.Prefix
+			}
+		}
+
 		// record analytics
 		ev := AnalyticsEvent{
-			Route: r.URL.String(),
+			Prefix: prefix,
 			Status: rec.status,
 			Duration: time.Since(start),
 		}

@@ -11,7 +11,7 @@ import (
 )
 
 type AnalyticsEvent struct {
-	Route string
+	Prefix string
 	Status int
 	Duration time.Duration
 }
@@ -65,10 +65,10 @@ func (c *AnalyticsCollector) Run(ctx context.Context) {
 }
 
 func (c *AnalyticsCollector) apply(ev AnalyticsEvent) {
-	s, ok := c.stats[ev.Route]
+	s, ok := c.stats[ev.Prefix]
 	if !ok {
 		s = &RouteStats{}
-		c.stats[ev.Route] = s
+		c.stats[ev.Prefix] = s
 	}
 	s.Requests++
 	s.TotalDuration += ev.Duration

@@ -37,7 +37,6 @@ make run
 ## Pending tasks
 
 - Add analytics dashboard
-- Collect analytics per route prefix instead of all URLs
 - Upstream server health
 - Add strip-prefix function
 - Test app under load from generated http requests
