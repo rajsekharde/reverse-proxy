@@ -7,8 +7,36 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"sync"
 	"time"
 )
+
+type TargetStatus struct {
+	StatusConnected string
+	StatusDisconnected string
+	status map[string]string
+	mu sync.Mutex
+}
+
+func NewTargetStatus(pr *ProxyRouter) *TargetStatus {
+	ts := &TargetStatus{
+		StatusConnected: "CONNECTED",
+		StatusDisconnected: "DISCONNECTED",
+		status: make(map[string]string),
+	}
+
+	for _, rt := range pr.Routes {
+		for _, t := range rt.Targets {
+			if pr.isReachable(t.URL) {
+				ts.status[t.URL.Host] = ts.StatusConnected
+			} else {
+				ts.status[t.URL.Host] = ts.StatusDisconnected
+			}
+		}
+	}
+
+	return ts
+}
 
 type AnalyticsEvent struct {
 	Prefix string
@@ -45,7 +73,7 @@ type AnalyticsCollector struct {
 	prefixH *PrefixHandler
 }
 
-func NewAnalyticsCollector(bufferSize int, pr *ProxyRouter) *AnalyticsCollector {
+func NewAnalyticsCollector(bufferSize int, pr *ProxyRouter, tst *TargetStatus) *AnalyticsCollector {
 	statsMap := make(map[string]*RouteStats)
 
 	for _, rt := range pr.Routes {

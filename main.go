@@ -34,8 +34,9 @@ func main() {
 	}
 	log.Println(prefixH.Info("Router created"))
 
-	// create analytics collector
-	ac := NewAnalyticsCollector(1024, router)
+	// create analytics collector and target status recorder
+	tst := NewTargetStatus(router)
+	ac := NewAnalyticsCollector(1024, router, tst)
 
 	proxyMux := http.NewServeMux()
 

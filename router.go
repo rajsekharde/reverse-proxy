@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -129,4 +130,13 @@ func copyHeader(dst, src http.Header) {
 			dst.Add(k, v)
 		}
 	}
+}
+
+func (p *ProxyRouter) isReachable(url *url.URL) bool {
+	conn , err := net.DialTimeout("tcp", url.Host, 1 * time.Second)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
 }
