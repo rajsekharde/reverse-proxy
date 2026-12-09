@@ -34,11 +34,18 @@ type AnalyticsCollector struct {
 	prefixH *PrefixHandler
 }
 
-func NewAnalyticsCollector(bufferSize int) *AnalyticsCollector {
+func NewAnalyticsCollector(bufferSize int, cfg *Config) *AnalyticsCollector {
+	statsMap := make(map[string]*RouteStats)
+
+	for _, rt := range cfg.Routes {
+		statsMap[rt.Prefix] = &RouteStats{}
+	}
+	statsMap["unknown"] = &RouteStats{}
+
 	return &AnalyticsCollector{
 		events: make(chan AnalyticsEvent, bufferSize),
 		snapReq: make(chan chan AnalyticsSnapshot),
-		stats: make(map[string]*RouteStats),
+		stats: statsMap,
 		prefixH: NewPrefixHandler(),
 	}
 }

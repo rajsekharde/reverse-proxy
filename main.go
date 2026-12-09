@@ -14,8 +14,6 @@ import (
 
 func main() {
 	prefixH := NewPrefixHandler()
-	ac := NewAnalyticsCollector(1024)
-
 
 	// load config file
 	cfg, err := LoadConfig("proxy-config.yml")
@@ -25,6 +23,8 @@ func main() {
 		os.Exit(1)
 	}
 	log.Println(prefixH.Info("Config file loaded"))
+
+	ac := NewAnalyticsCollector(1024, cfg)
 
 
 	// create proxy router and server
