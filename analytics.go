@@ -232,7 +232,6 @@ func (c *AnalyticsCollector) buildPayload(s *AnalyticsSnapshot) *analyticsRespon
 			}
 			ar := float32(math.Round(a*100) / 100)
 
-			c.tst.UpdateStatus()
 			st, ok := c.tst.GetStatus(k2)
 			if !ok {
 				st = "INVALID"

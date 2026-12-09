@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"sync"
+	"time"
 )
 
 type TargetStatus struct {
@@ -31,6 +33,20 @@ func NewTargetStatus(pr *ProxyRouter) *TargetStatus {
 	}
 
 	return ts
+}
+
+func (tst *TargetStatus) Run(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			tst.UpdateStatus()
+		}
+	}
 }
 
 func (tst *TargetStatus) UpdateStatus() {

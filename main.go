@@ -65,18 +65,21 @@ func main() {
 	}
 
 
-	// run analytics collector in a goroutine
+	// run analytics collector and target status recorder in separate goroutines
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		log.Println(prefixH.Info("Analytics collector started"))
 		ac.Run(ctx)
 		log.Println(prefixH.Info("Analytics collector stopped"))
-	}()
+	})
+	wg.Go(func() {
+		log.Println(prefixH.Info("Target status recorder started"))
+		tst.Run(ctx, 5 * time.Second)
+		log.Println(prefixH.Info("Target status recorder stopped"))
+	})
 
 
 	// run proxy and admin servers in separate goroutines
