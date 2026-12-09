@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"time"
@@ -28,6 +30,7 @@ type AnalyticsCollector struct {
 	events chan AnalyticsEvent
 	snapReq chan chan AnalyticsSnapshot
 	stats map[string]*RouteStats
+	prefixH *PrefixHandler
 }
 
 func NewAnalyticsCollector(bufferSize int) *AnalyticsCollector {
@@ -35,6 +38,7 @@ func NewAnalyticsCollector(bufferSize int) *AnalyticsCollector {
 		events: make(chan AnalyticsEvent, bufferSize),
 		snapReq: make(chan chan AnalyticsSnapshot),
 		stats: make(map[string]*RouteStats),
+		prefixH: NewPrefixHandler(),
 	}
 }
 
@@ -119,15 +123,14 @@ type routeData struct {
 	Status5xx int `json:"status_5xx"`
 }
 type analyticsResponse struct {
+	Timestamp time.Time `json:"timestamp"`
 	Requests int `json:"requests"`
 	TotalDuration int64 `json:"total_duration_ms"`
 	AvgDuration float32 `json:"average_duration_ms"`
 	RouteStats []routeData `json:"route_stats"`
 }
-// Returns current state of analytics collector
-func (c *AnalyticsCollector) getAnalytics(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
 
+func (c *AnalyticsCollector) buildPayload(s *AnalyticsSnapshot) *analyticsResponse {
 	route_stats := []routeData{}
 
 	snap := c.Snapshot()
@@ -155,14 +158,69 @@ func (c *AnalyticsCollector) getAnalytics(w http.ResponseWriter, r *http.Request
 	if snap.TotalRequests > 0 {
 		a = float64(snap.TotalDuration.Milliseconds()) / float64(snap.TotalRequests)
 	}
-	ar := float32(math.Round(a*100) / 100)	
+	ar := float32(math.Round(a*100) / 100)
 
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	enc.Encode(analyticsResponse{
+	return &analyticsResponse{
 		Requests: snap.TotalRequests,
 		TotalDuration: snap.TotalDuration.Milliseconds(),
 		AvgDuration: ar,
 		RouteStats: route_stats,
-	})
+	}
+}
+
+// Returns a snapshot of analytics collector
+func (c *AnalyticsCollector) getAnalytics(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+
+	snap := c.Snapshot()
+	resp := c.buildPayload(&snap)
+	resp.Timestamp = time.Now()
+
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	enc.Encode(*resp)
+}
+
+// serves analytics snapshots at fixed intervals over SSE
+func (c *AnalyticsCollector) getAnalyticsSSE(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+
+	rc := http.NewResponseController(w)
+
+	ticker := time.NewTimer(2 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <- r.Context().Done():
+			log.Println(c.prefixH.Admin("Client disconnected"))
+			return
+		case t := <- ticker.C:
+			snap := c.Snapshot()
+			body := c.buildPayload(&snap)
+			body.Timestamp = t.UTC()
+
+			rawJSON, err := json.Marshal(body)
+			if err != nil {
+				msg := fmt.Sprintf("marshal error: %v", err)
+				log.Printf(c.prefixH.AdminError(msg))
+				return
+			}
+
+			// SSE frames end with a blank line (\n\n).
+			if _, err := fmt.Fprintf(w, "event: metric\ndata: %s\n\n", rawJSON); err != nil {
+				msg := fmt.Sprintf("write error: %v", err)
+				log.Printf(c.prefixH.AdminError(msg))
+				return
+			}
+
+			if err := rc.Flush(); err != nil {
+				msg := fmt.Sprintf("flush error: %v", err)
+				log.Printf(c.prefixH.AdminError(msg))
+				return
+			}
+		}
+	}
 }

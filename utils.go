@@ -33,6 +33,14 @@ func (p *PrefixHandler) Proxy(message string) string {
 	return p.green + "[PROXY] " + p.clear + message
 }
 
+func (p *PrefixHandler) ProxyError(message string) string {
+	return p.green + "[PROXY_ERROR] " + p.clear + message
+}
+
 func (p *PrefixHandler) Admin(message string) string {
 	return p.yellow + "[ADMIN] " + p.clear + message
+}
+
+func (p *PrefixHandler) AdminError(message string) string {
+	return p.yellow + "[ADMIN_ERROR] " + p.clear + message
 }
