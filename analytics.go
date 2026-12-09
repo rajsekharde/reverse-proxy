@@ -15,7 +15,8 @@ type TargetStatus struct {
 	StatusConnected string
 	StatusDisconnected string
 	status map[string]string
-	mu sync.Mutex
+	pr *ProxyRouter
+	mu sync.RWMutex
 }
 
 func NewTargetStatus(pr *ProxyRouter) *TargetStatus {
@@ -23,11 +24,12 @@ func NewTargetStatus(pr *ProxyRouter) *TargetStatus {
 		StatusConnected: "CONNECTED",
 		StatusDisconnected: "DISCONNECTED",
 		status: make(map[string]string),
+		pr: pr,
 	}
 
 	for _, rt := range pr.Routes {
 		for _, t := range rt.Targets {
-			if pr.isReachable(t.URL) {
+			if pr.isReachable(t.URL.Host) {
 				ts.status[t.URL.Host] = ts.StatusConnected
 			} else {
 				ts.status[t.URL.Host] = ts.StatusDisconnected
@@ -38,6 +40,31 @@ func NewTargetStatus(pr *ProxyRouter) *TargetStatus {
 	return ts
 }
 
+func (tst *TargetStatus) UpdateStatus() {
+	tst.mu.Lock()
+	defer tst.mu.Unlock()
+
+	for host := range tst.status {
+		if tst.pr.isReachable(host) {
+			tst.status[host] = tst.StatusConnected
+		} else {
+			tst.status[host] = tst.StatusDisconnected
+		}
+	}
+}
+
+func (tst *TargetStatus) GetStatus(host string) (string, bool) {
+	tst.mu.RLock()
+	defer tst.mu.RUnlock()
+
+	st, ok := tst.status[host]
+	if !ok {
+		return "", false
+	}
+	return st, true
+}
+
+
 type AnalyticsEvent struct {
 	Prefix string
 	TargetHost string
@@ -47,6 +74,7 @@ type AnalyticsEvent struct {
 
 type TargetStats struct {
 	Requests int
+	Status string
 	Status2xx int
 	Status3xx int
 	Status4xx int
@@ -71,6 +99,7 @@ type AnalyticsCollector struct {
 	snapReq chan chan AnalyticsSnapshot
 	stats map[string]*RouteStats
 	prefixH *PrefixHandler
+	tst *TargetStatus
 }
 
 func NewAnalyticsCollector(bufferSize int, pr *ProxyRouter, tst *TargetStatus) *AnalyticsCollector {
@@ -81,7 +110,13 @@ func NewAnalyticsCollector(bufferSize int, pr *ProxyRouter, tst *TargetStatus) *
 
 		tss := map[string]*TargetStats{}
 		for _, t := range rt.Targets {
-			tss[t.URL.Host] = &TargetStats{}
+			st, ok := tst.GetStatus(t.URL.Host)
+			if !ok {
+				st = "INVALID"
+			}
+			tss[t.URL.Host] = &TargetStats{
+				Status: st,
+			}
 		}
 
 		rs.TargetStats = tss
@@ -94,6 +129,7 @@ func NewAnalyticsCollector(bufferSize int, pr *ProxyRouter, tst *TargetStatus) *
 		snapReq: make(chan chan AnalyticsSnapshot),
 		stats: statsMap,
 		prefixH: NewPrefixHandler(),
+		tst: tst,
 	}
 }
 
@@ -191,6 +227,7 @@ func (c *AnalyticsCollector) Snapshot() AnalyticsSnapshot {
 
 type targetData struct {
 	Host string `json:"host"`
+	Status string `json:"status"`
 	Requests int `json:"requests"`
 	TotalDuration int64 `json:"total_duration_ms"`
 	AvgDuration float32 `json:"average_duration_ms"`
@@ -246,9 +283,14 @@ func (c *AnalyticsCollector) buildPayload(s *AnalyticsSnapshot) *analyticsRespon
 				a = float64(v2.TotalDuration.Milliseconds()) / float64(v2.Requests)
 			}
 			ar := float32(math.Round(a*100) / 100)
+
+			st, ok := c.tst.GetStatus(k2)
+			if !ok {
+				st = "INVALID"
+			}
 			t := targetData{
 				Host: k2,
-				// Target: ,
+				Status: st,
 				Requests: v2.Requests,
 				TotalDuration: v2.TotalDuration.Milliseconds(),
 				AvgDuration: ar,

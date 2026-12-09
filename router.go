@@ -132,8 +132,8 @@ func copyHeader(dst, src http.Header) {
 	}
 }
 
-func (p *ProxyRouter) isReachable(url *url.URL) bool {
-	conn , err := net.DialTimeout("tcp", url.Host, 1 * time.Second)
+func (p *ProxyRouter) isReachable(host string) bool {
+	conn , err := net.DialTimeout("tcp", host, 1 * time.Second)
 	if err != nil {
 		return false
 	}
