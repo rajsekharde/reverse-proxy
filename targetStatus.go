@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net"
 	"sync"
 	"time"
 )
@@ -24,11 +25,14 @@ func NewTargetStatus(pr *ProxyRouter) *TargetStatus {
 
 	for _, rt := range pr.Routes {
 		for _, t := range rt.Targets {
-			if pr.isReachable(t.URL.Host) {
-				ts.status[t.URL.Host] = ts.StatusConnected
-			} else {
-				ts.status[t.URL.Host] = ts.StatusDisconnected
+			host := t.URL.Host
+			conn , err := net.DialTimeout("tcp", host, 1 * time.Second)
+			if err != nil {
+				ts.status[host] = ts.StatusDisconnected
+				continue
 			}
+			_ = conn.Close()
+			ts.status[host] = ts.StatusConnected
 		}
 	}
 
@@ -50,16 +54,32 @@ func (tst *TargetStatus) Run(ctx context.Context, interval time.Duration) {
 }
 
 func (tst *TargetStatus) UpdateStatus() {
-	tst.mu.Lock()
-	defer tst.mu.Unlock()
-
+	tst.mu.RLock()
+	hosts := make([]string, 0, len(tst.status))
 	for host := range tst.status {
-		if tst.pr.isReachable(host) {
-			tst.status[host] = tst.StatusConnected
-		} else {
-			tst.status[host] = tst.StatusDisconnected
+		hosts = append(hosts, host)
+	}
+	tst.mu.RUnlock()
+
+	results := make(map[string]string, len(hosts))
+	for _, host := range hosts {
+		conn , err := net.DialTimeout("tcp", host, 1 * time.Second)
+		if err != nil {
+			results[host] = tst.StatusDisconnected
+			continue
+		}
+		_ = conn.Close()
+		results[host] = tst.StatusConnected
+	}
+
+	tst.mu.Lock()
+	for host, st := range results {
+		_, exists := tst.status[host]
+		if exists {
+			tst.status[host] = st
 		}
 	}
+	tst.mu.Unlock()
 }
 
 func (tst *TargetStatus) GetStatus(host string) (string, bool) {
