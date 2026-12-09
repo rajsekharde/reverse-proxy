@@ -11,9 +11,13 @@ type ServerConfig struct {
 	Port string `yaml:"port"`
 }
 
+type TargetConfig struct {
+	URL string `yaml:"url"`
+}
+
 type RouteConfig struct {
 	Prefix string `yaml:"prefix"`
-	Target string `yaml:"target"`
+	Targets []TargetConfig `yaml:"targets"`
 }
 
 type Config struct {

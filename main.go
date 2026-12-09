@@ -24,8 +24,6 @@ func main() {
 	}
 	log.Println(prefixH.Info("Config file loaded"))
 
-	ac := NewAnalyticsCollector(1024, cfg)
-
 
 	// create proxy router and server
 	router, err := NewRouter(cfg)
@@ -35,6 +33,9 @@ func main() {
 		os.Exit(1)
 	}
 	log.Println(prefixH.Info("Router created"))
+
+	// create analytics collector
+	ac := NewAnalyticsCollector(1024, router)
 
 	proxyMux := http.NewServeMux()
 

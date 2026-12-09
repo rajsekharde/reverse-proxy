@@ -36,7 +36,7 @@ make run
 
 ## Pending tasks
 
-- Add analytics dashboard
 - Upstream server health
+- Properly match actual request host with config target url
 - Add strip-prefix function
 - Test app under load from generated http requests

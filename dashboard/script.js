@@ -56,12 +56,21 @@ function renderPayload(data) {
 
     routeRowsEl.innerHTML = stats.map((item) => {
         const prefix = escapeHtml(item.prefix ?? "unknown");
+        const target = escapeHtml(item.target ?? item.upstream ?? item.backend ?? "—");
         const reqs = Number(item.requests ?? 0).toLocaleString();
         const total = Number(item.total_duration_ms ?? 0).toFixed(2);
         const avg = Number(item.average_duration_ms ?? 0).toFixed(2);
         return `
-          <tr>
-            <td><code>${prefix}</code></td>
+          <tr class="route-row">
+            <td>${prefix}</td>
+            <td>${""}</td>
+            <td>${reqs}</td>
+            <td>${total}</td>
+            <td>${avg}</td>
+          </tr>
+          <tr class="target-row">
+            <td>${"Server 1"}</td>
+            <td>${"Disconnected"}</td>
             <td>${reqs}</td>
             <td>${total}</td>
             <td>${avg}</td>

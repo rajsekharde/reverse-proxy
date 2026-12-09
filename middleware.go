@@ -41,6 +41,9 @@ func LAMiddleware(next http.Handler, h *PrefixHandler, isProxy bool, c *Analytic
 
 		next.ServeHTTP(rec, r)
 
+		targetHost := rec.Header().Get("X-Upstream-Host")
+		rec.Header().Del("X-Upstream-Host")
+
 		baseMsg := fmt.Sprintf("%s %s : %d (%s)",
 			r.Method,
 			r.URL.RequestURI(),
@@ -73,9 +76,16 @@ func LAMiddleware(next http.Handler, h *PrefixHandler, isProxy bool, c *Analytic
 			}
 		}
 
+		// scheme := "http"
+    	// if r.TLS != nil {
+        // 	scheme = "https"
+    	// }
+    	// targetURL := fmt.Sprintf("%s://%s", scheme, r.Host)
+
 		// record analytics
 		ev := AnalyticsEvent{
 			Prefix: prefix,
+			TargetHost: targetHost,
 			Status: rec.status,
 			Duration: time.Since(start),
 		}

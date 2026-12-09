@@ -9,9 +9,13 @@ import (
 	"time"
 )
 
+type Target struct {
+	URL *url.URL
+}
+
 type Route struct {
 	Prefix string
-	Target *url.URL
+	Targets []*Target
 }
 
 type ProxyRouter struct {
@@ -23,14 +27,23 @@ type ProxyRouter struct {
 func NewRouter(cfg *Config) (*ProxyRouter, error) {
 	var routes []Route
 	for _, rt := range cfg.Routes {
-		parsedURL, err := url.Parse(rt.Target)
-		if err != nil {
-			return nil, err
+		targets := []*Target{}
+
+		for _, tr := range rt.Targets {
+			parsedURL, err := url.Parse(tr.URL)
+			if err != nil {
+				return nil, err
+			}
+			t := &Target{
+				URL: parsedURL,
+			}
+
+			targets = append(targets, t)
 		}
 
 		newRoute := Route{
 			Prefix: rt.Prefix,
-			Target: parsedURL,
+			Targets: targets,
 		}
 
 		routes = append(routes, newRoute)
@@ -73,7 +86,7 @@ func (p *ProxyRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// prepare outgoing URL
-	outURL := *route.Target
+	outURL := *route.Targets[0].URL
 	outURL.Path = r.URL.Path
 	outURL.RawQuery = r.URL.RawQuery
 
@@ -89,9 +102,11 @@ func (p *ProxyRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	outReq.Header = r.Header.Clone()
-	outReq.Host = route.Target.Host
+	outReq.Host = route.Targets[0].URL.Host
 
 	// Set X-Forwarded-For / X-Forwarded-Host appropriately here
+	// write the target url in response header
+	w.Header().Set("X-Upstream-Host", outReq.Host)
 
 	// execute the request
 	resp, err := p.Client.Do(outReq)
@@ -103,6 +118,7 @@ func (p *ProxyRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// copy response
 	copyHeader(w.Header(), resp.Header)
+
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
 }

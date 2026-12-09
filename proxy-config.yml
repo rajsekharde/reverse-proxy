@@ -6,6 +6,8 @@ admin-server:
 
 routes:
   - prefix: "/api/"
-    target: "http://localhost:3000"
+    targets:
+      - url: "http://localhost:3000"
   - prefix: "/auth/"
-    target: "http://localhost:4000"
+    targets:
+      - url: "http://localhost:4000"

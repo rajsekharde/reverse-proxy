@@ -12,8 +12,18 @@ import (
 
 type AnalyticsEvent struct {
 	Prefix string
+	TargetHost string
 	Status int
 	Duration time.Duration
+}
+
+type TargetStats struct {
+	Requests int
+	Status2xx int
+	Status3xx int
+	Status4xx int
+	Status5xx int
+	TotalDuration time.Duration
 }
 
 type RouteStats struct {
@@ -23,6 +33,7 @@ type RouteStats struct {
 	Status4xx int // total client error responses
 	Status5xx int // total server error responses
 	TotalDuration time.Duration // total duration of all requests
+	TargetStats map[string]*TargetStats // maps host to stats
 }
 
 type AnalyticsCollector struct {
@@ -34,13 +45,21 @@ type AnalyticsCollector struct {
 	prefixH *PrefixHandler
 }
 
-func NewAnalyticsCollector(bufferSize int, cfg *Config) *AnalyticsCollector {
+func NewAnalyticsCollector(bufferSize int, pr *ProxyRouter) *AnalyticsCollector {
 	statsMap := make(map[string]*RouteStats)
 
-	for _, rt := range cfg.Routes {
-		statsMap[rt.Prefix] = &RouteStats{}
+	for _, rt := range pr.Routes {
+		rs := &RouteStats{}
+
+		tss := map[string]*TargetStats{}
+		for _, t := range rt.Targets {
+			tss[t.URL.Host] = &TargetStats{}
+		}
+
+		rs.TargetStats = tss
+
+		statsMap[rt.Prefix] = rs
 	}
-	statsMap["unknown"] = &RouteStats{}
 
 	return &AnalyticsCollector{
 		events: make(chan AnalyticsEvent, bufferSize),
@@ -80,14 +99,26 @@ func (c *AnalyticsCollector) apply(ev AnalyticsEvent) {
 	s.Requests++
 	s.TotalDuration += ev.Duration
 
+	ts, ok := s.TargetStats[ev.TargetHost]
+	if !ok {
+		ts = &TargetStats{}
+		s.TargetStats[ev.TargetHost] = ts
+	}
+	ts.Requests++
+	ts.TotalDuration += ev.Duration
+
 	switch {
 	case ev.Status >= 500:
 		s.Status5xx++
+		ts.Status5xx++
 	case ev.Status >= 400:
 		s.Status4xx++
+		ts.Status4xx++
 	case ev.Status >= 300:
 		s.Status3xx++
+		s.Status3xx++
 	case ev.Status >= 200:
+		s.Status2xx++
 		s.Status2xx++
 	}
 
@@ -96,11 +127,19 @@ func (c *AnalyticsCollector) apply(ev AnalyticsEvent) {
 }
 
 func (c *AnalyticsCollector) buildSnapshot() AnalyticsSnapshot {
-	routes := make(map[string]RouteStats, len(c.stats))
+	routes := make(map[string]*RouteStats, len(c.stats))
 	for k, v := range c.stats {
 		if v != nil {
-			routes[k] = *v
+			routes[k] = v
 		}
+
+		ts := make(map[string]*TargetStats)
+		for k2, v2 := range v.TargetStats {
+			if v2 != nil {
+				ts[k2] = v2
+			}
+		}
+		v.TargetStats = ts
 	}
 	return AnalyticsSnapshot{
 		TotalRequests: c.totalRequests,
@@ -112,7 +151,7 @@ func (c *AnalyticsCollector) buildSnapshot() AnalyticsSnapshot {
 type AnalyticsSnapshot struct {
 	TotalRequests int
 	TotalDuration time.Duration
-	Routes map[string]RouteStats
+	Routes map[string]*RouteStats
 }
 
 func (c *AnalyticsCollector) Snapshot() AnalyticsSnapshot {
@@ -122,9 +161,8 @@ func (c *AnalyticsCollector) Snapshot() AnalyticsSnapshot {
 }
 
 
-type routeData struct {
-	Prefix string `json:"prefix"`
-	// Target string `json:"target_url"`
+type targetData struct {
+	Host string `json:"host"`
 	Requests int `json:"requests"`
 	TotalDuration int64 `json:"total_duration_ms"`
 	AvgDuration float32 `json:"average_duration_ms"`
@@ -132,6 +170,17 @@ type routeData struct {
 	Status3xx int `json:"status_3xx"`
 	Status4xx int `json:"status_4xx"`
 	Status5xx int `json:"status_5xx"`
+}
+type routeData struct {
+	Prefix string `json:"prefix"`
+	Requests int `json:"requests"`
+	TotalDuration int64 `json:"total_duration_ms"`
+	AvgDuration float32 `json:"average_duration_ms"`
+	Status2xx int `json:"status_2xx"`
+	Status3xx int `json:"status_3xx"`
+	Status4xx int `json:"status_4xx"`
+	Status5xx int `json:"status_5xx"`
+	TargetStats []targetData `json:"target_stats"`
 }
 type analyticsResponse struct {
 	Timestamp time.Time `json:"timestamp"`
@@ -161,6 +210,28 @@ func (c *AnalyticsCollector) buildPayload(s *AnalyticsSnapshot) *analyticsRespon
 			Status4xx: v.Status4xx,
 			Status5xx: v.Status5xx,
 		}
+
+		ts := []targetData{}
+		for k2, v2 := range v.TargetStats {
+			a := float64(0)
+			if v2.Requests > 0 {
+				a = float64(v2.TotalDuration.Milliseconds()) / float64(v2.Requests)
+			}
+			ar := float32(math.Round(a*100) / 100)
+			t := targetData{
+				Host: k2,
+				// Target: ,
+				Requests: v2.Requests,
+				TotalDuration: v2.TotalDuration.Milliseconds(),
+				AvgDuration: ar,
+				Status2xx: v2.Status2xx,
+				Status3xx: v2.Status3xx,
+				Status4xx: v2.Status4xx,
+				Status5xx: v2.Status5xx,
+			}
+			ts = append(ts, t)
+		}
+		r.TargetStats = ts
 
 		route_stats = append(route_stats, r)
 	}

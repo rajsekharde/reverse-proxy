@@ -134,3 +134,11 @@ tr:last-child td {
     text-align: center;
     padding: 20px;
 }
+
+.target-row td {
+    color: var(--muted);
+}
+
+.route-row td {
+    border-bottom: none;
+}
