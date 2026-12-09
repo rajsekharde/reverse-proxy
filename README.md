@@ -36,6 +36,6 @@ make run
 
 ## Pending tasks
 
-- Add analytics module and serve dashboard
+- Add analytics dashboard
 - Add strip-prefix function
 - Test app under load from generated http requests

@@ -52,7 +52,8 @@ func main() {
 
 	// register admin endpoints
 	adminMux.HandleFunc("GET /health", getHealth)
-	adminMux.HandleFunc("GET /analytics", ac.getAnalytics)
+	adminMux.HandleFunc("GET /analytics/snapshot", ac.getAnalytics)
+	adminMux.HandleFunc("GET /analytics/stream", ac.getAnalyticsSSE)
 
 	adminServer := &http.Server{
 		Addr:    cfg.AdminServer.Port,

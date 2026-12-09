@@ -181,21 +181,23 @@ func (c *AnalyticsCollector) getAnalytics(w http.ResponseWriter, r *http.Request
 	enc.Encode(*resp)
 }
 
-// serves analytics snapshots at fixed intervals over SSE
+// streams analytics snapshots over SSE
 func (c *AnalyticsCollector) getAnalyticsSSE(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 
+	log.Println(c.prefixH.Admin("Stream client connected"))
+
 	rc := http.NewResponseController(w)
 
-	ticker := time.NewTimer(2 * time.Second)
+	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 
 	for {
 		select {
 		case <- r.Context().Done():
-			log.Println(c.prefixH.Admin("Client disconnected"))
+			log.Println(c.prefixH.Admin("Stream client disconnected"))
 			return
 		case t := <- ticker.C:
 			snap := c.Snapshot()
@@ -205,20 +207,20 @@ func (c *AnalyticsCollector) getAnalyticsSSE(w http.ResponseWriter, r *http.Requ
 			rawJSON, err := json.Marshal(body)
 			if err != nil {
 				msg := fmt.Sprintf("marshal error: %v", err)
-				log.Printf(c.prefixH.AdminError(msg))
+				log.Println(c.prefixH.AdminError(msg))
 				return
 			}
 
 			// SSE frames end with a blank line (\n\n).
 			if _, err := fmt.Fprintf(w, "event: metric\ndata: %s\n\n", rawJSON); err != nil {
 				msg := fmt.Sprintf("write error: %v", err)
-				log.Printf(c.prefixH.AdminError(msg))
+				log.Println(c.prefixH.AdminError(msg))
 				return
 			}
 
 			if err := rc.Flush(); err != nil {
 				msg := fmt.Sprintf("flush error: %v", err)
-				log.Printf(c.prefixH.AdminError(msg))
+				log.Println(c.prefixH.AdminError(msg))
 				return
 			}
 		}
