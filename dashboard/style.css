@@ -142,3 +142,13 @@ tr:last-child td {
 .route-row td {
     border-bottom: none;
 }
+
+.target-row td.statusConnected {
+    color: var(--ok);
+    /* font-weight: 600; */
+}
+
+.target-row td.statusDisconnected {
+    color: var(--err);
+    /* font-weight: 600; */
+}
