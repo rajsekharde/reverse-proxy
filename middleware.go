@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"time"
 )
@@ -29,7 +30,7 @@ func (r *statusRecorder) Flush() {
 }
 
 // Logging & Analytics Middleware: logs requests and records analytics
-func LAMiddleware(next http.Handler, h *PrefixHandler, isProxy bool, c *AnalyticsCollector) http.Handler {
+func LAMiddleware(next http.Handler, h *PrefixHandler, isProxy bool, c *AnalyticsCollector, cfg *Config) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{
@@ -54,6 +55,15 @@ func LAMiddleware(next http.Handler, h *PrefixHandler, isProxy bool, c *Analytic
 		}
 
 		log.Println(finalMsg)
+
+		_, port, _ := net.SplitHostPort(r.Host)
+		// log.Printf("Port: %v\n", port)
+		port = ":" + port;
+
+		// skip analytics collection if it's an admin request
+		if port == cfg.AdminServer.Port {
+			return
+		}
 
 		// record analytics
 		ev := AnalyticsEvent{

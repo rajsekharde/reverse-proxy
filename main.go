@@ -43,7 +43,7 @@ func main() {
 
 	proxyServer := &http.Server{
 		Addr:    cfg.ProxyServer.Port,
-		Handler: LAMiddleware(proxyMux, prefixH, true, ac),
+		Handler: LAMiddleware(proxyMux, prefixH, true, ac, cfg),
 	}
 
 
@@ -59,7 +59,7 @@ func main() {
 
 	adminServer := &http.Server{
 		Addr:    cfg.AdminServer.Port,
-		Handler: LAMiddleware(adminMux, prefixH, false, ac),
+		Handler: LAMiddleware(adminMux, prefixH, false, ac, cfg),
 	}
 
 
